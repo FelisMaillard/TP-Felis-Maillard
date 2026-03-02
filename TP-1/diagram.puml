@@ -1,0 +1,193 @@
+@startuml TP1 - Ethernet / IP / Switch L2 & L3
+
+skinparam classAttributeIconSize 0
+skinparam classFontStyle Bold
+skinparam ArrowColor #333333
+skinparam classBackgroundColor #FAFAFA
+skinparam classBorderColor #666666
+skinparam packageBackgroundColor #F0F4FF
+
+' ─────────────────────────────────────────────
+'  COUCHE LIAISON DE DONNÉES — Trame Ethernet
+' ─────────────────────────────────────────────
+package "Couche 2 — Liaison de données" #EEF2FF {
+
+  class EthernetFrame {
+    - preamble    : bytes
+    - sfd         : byte
+    - dest_mac    : str
+    - src_mac     : str
+    - ether_type  : int
+    - payload     : bytes
+    - fcs         : int
+    --
+    + get_dest_mac()  : str
+    + get_src_mac()   : str
+    + get_ether_type(): int
+    + get_payload()   : bytes
+    + compute_fcs()   : int
+  }
+
+  class Port {
+    - port_id : int
+    - mac     : str
+    - vlan    : int
+    - is_up   : bool
+    - _buffer : List[EthernetFrame]
+    --
+    + send(frame : EthernetFrame)    : void
+    + receive(frame : EthernetFrame) : void
+  }
+
+}
+
+' ─────────────────────────────────────────────
+'  COUCHE RÉSEAU — Paquet IP
+' ─────────────────────────────────────────────
+package "Couche 3 — Réseau" #FFF5EE {
+
+  class IPPacket {
+    - version         : int
+    - ihl             : int
+    - dscp            : int
+    - ecn             : int
+    - total_length    : int
+    - identification  : int
+    - flags           : int
+    - fragment_offset : int
+    - ttl             : int
+    - protocol        : int
+    - header_checksum : int
+    - src_ip          : str
+    - dest_ip         : str
+    - data            : bytes
+    --
+    + get_src_ip()       : str
+    + get_dest_ip()      : str
+    + get_ttl()          : int
+    + decrement_ttl()    : void
+    + compute_checksum() : int
+  }
+
+}
+
+' ─────────────────────────────────────────────
+'  INTERFACES (SOLID — Ségrégation des interfaces)
+' ─────────────────────────────────────────────
+package "Interfaces" #F0FFF0 {
+
+  interface IFrameForwarder {
+    + forward(frame : EthernetFrame, in_port : Port) : void
+    + flood(frame : EthernetFrame, in_port : Port)   : void
+  }
+
+  interface IMacLearner {
+    + learn(mac : str, port : Port) : void
+  }
+
+  interface IPacketRouter {
+    + route(packet : IPPacket)                                   : void
+    + add_route(network : str, next_hop : str, out_port : Port) : void
+  }
+
+}
+
+' ─────────────────────────────────────────────
+'  ÉQUIPEMENTS RÉSEAU
+' ─────────────────────────────────────────────
+package "Équipements réseau" #FFF8DC {
+
+  class L2Switch {
+    - name       : str
+    - ports      : List[Port]
+    - mac_table  : Dict[str, Port]
+    - vlan_table : Dict[int, List[Port]]
+    --
+    + learn(mac : str, port : Port)                         : void
+    + forward(frame : EthernetFrame, in_port : Port)        : void
+    + flood(frame : EthernetFrame, in_port : Port)          : void
+    + filter(frame : EthernetFrame, in_port : Port)         : bool
+    + add_port(port : Port)                                 : void
+    + show_mac_table()                                      : void
+  }
+
+  class L3Switch {
+    - routing_table  : Dict[str, Tuple[str, Port]]
+    - arp_table      : Dict[str, str]
+    - interface_macs : Dict[int, str]
+    --
+    + add_route(network : str, next_hop : str, out_port : Port) : void
+    + add_interface_mac(port : Port, mac : str)                  : void
+    + arp_resolve(ip : str)                                      : str
+    + arp_learn(ip : str, mac : str)                             : void
+    + route(packet : IPPacket)                                   : void
+    + forward(frame : EthernetFrame, in_port : Port)             : void
+    + show_routing_table()                                       : void
+    + show_arp_table()                                           : void
+  }
+
+}
+
+' ─────────────────────────────────────────────
+'  ASSOCIATIONS
+' ─────────────────────────────────────────────
+
+' Encapsulation : l'EthernetFrame contient un IPPacket dans son payload
+EthernetFrame "1" *-- "0..1" IPPacket : <<encapsule>>\npayload
+
+' Un switch L2 possède plusieurs ports
+L2Switch "1" o-- "1..*" Port : <<possède>>
+
+' Un switch L3 hérite du switch L2
+L3Switch --|> L2Switch : <<hérite>>
+
+' Implémentations des interfaces par L2Switch
+L2Switch ..|> IFrameForwarder : <<implémente>>
+L2Switch ..|> IMacLearner     : <<implémente>>
+
+' Le L3Switch implémente en plus le routage IP
+L3Switch ..|> IPacketRouter   : <<implémente>>
+
+' Le L2Switch traite des trames Ethernet
+L2Switch "1" ..> "0..*" EthernetFrame : <<traite>>
+
+' Le L3Switch route des paquets IP
+L3Switch "1" ..> "0..*" IPPacket : <<route>>
+
+' ─────────────────────────────────────────────
+'  NOTE EXPLICATIVE
+' ─────────────────────────────────────────────
+note right of L3Switch
+  <b>SOLID appliqués :</b>
+  S — Chaque classe a une seule responsabilité
+  O — L2Switch étendu sans modification
+  L — L3Switch remplace L2Switch sans rupture
+  I — Interfaces séparées par comportement
+  D — Dépendances via interfaces abstraites
+
+  <b>GRASP appliqués :</b>
+  Information Expert — chaque classe gère ses propres données
+  Controller — L2/L3 orchestrent les décisions de commutation
+  Polymorphisme — forward() redéfini selon la couche
+  Protected Variations — routage isolé du forwarding
+end note
+
+note left of EthernetFrame
+  <b>Trame Ethernet IEEE 802.3</b>
+  Préambule (7o) | SFD (1o)
+  MAC dest (6o)  | MAC src (6o)
+  EtherType (2o) | Payload (46–1500o)
+  FCS/CRC32 (4o)
+end note
+
+note left of IPPacket
+  <b>Paquet IPv4 (RFC 791)</b>
+  Ver(4b)|IHL(4b)|DSCP(6b)|ECN(2b)
+  Longueur totale (16b)
+  ID (16b) | Flags(3b) | Offset(13b)
+  TTL (8b) | Proto (8b) | Checksum(16b)
+  IP source (32b) | IP dest (32b)
+  Données (variable)
+end note
+
+@enduml

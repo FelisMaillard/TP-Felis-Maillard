@@ -1,0 +1,66 @@
+@startuml DiagrammeClasse_User_PosteDeTravail
+
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+
+class User {
+    - id           : int
+    - login        : String
+    - password     : String
+    - firstName    : String
+    - lastName     : String
+    - email        : String
+    - role         : String
+    - workstations : List<Workstation>
+    --
+    + User(id: int, login: String, password: String, \n  firstName: String, lastName: String, \n  email: String, role: String)
+    + getId()             : int
+    + getLogin()          : String
+    + getPassword()       : String
+    + getFirstName()      : String
+    + getLastName()       : String
+    + getEmail()          : String
+    + getRole()           : String
+    + getWorkstations()   : List<Workstation>
+    + setPassword(password: String) : void
+    + setEmail(email: String)       : void
+    + setRole(role: String)         : void
+    + addWorkstation(ws: Workstation)    : void
+    + removeWorkstation(ws: Workstation) : void
+    + __str__()           : String
+}
+
+class Workstation {
+    - id           : int
+    - hostname     : String
+    - ipAddress    : String
+    - operatingSystem : String
+    - macAddress   : String
+    --
+    + Workstation(id: int, hostname: String, ipAddress: String, \n  operatingSystem: String, macAddress: String)
+    + getId()             : int
+    + getHostname()       : String
+    + getIpAddress()      : String
+    + getOperatingSystem(): String
+    + getMacAddress()     : String
+    + setIpAddress(ip: String)    : void
+    + setHostname(name: String)   : void
+    + __str__()           : String
+}
+
+User "1" --> "0..*" Workstation : utilise >
+
+note bottom of User
+  Un utilisateur du SI possède
+  des droits d'accès (rôle) et
+  peut utiliser plusieurs postes.
+end note
+
+note bottom of Workstation
+  Un poste de travail ne connaît
+  pas ses utilisateurs (association
+  unidirectionnelle : navigabilité
+  User → Workstation uniquement).
+end note
+
+@enduml
